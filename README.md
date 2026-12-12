@@ -5,7 +5,7 @@ Automatically set up a new Mac from scratch.
 ## TL;DR Run the installer
 
 ```
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/vanderoost/bootstrap/main/install.sh)"
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/aqua256/bootstrap/main/install.sh)"
 ```
 
 The installer opens a browser twice for a GitHub device-code prompt: once to log in

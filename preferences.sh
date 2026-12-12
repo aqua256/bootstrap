@@ -2,25 +2,7 @@
 
 # Set up preferences
 
-# Prerequisites:
-# $XDG_CONFIG_HOME set
-# Dotfiles installed
-
-GIT_DIR="$HOME/git"
-BOOTSTRAP_REPO_NAME="bootstrap"
-
 # MAC PREFERENCES
-
-# Keyboard remapping
-mkdir -p "$HOME/Library/LaunchAgents"
-cp "$GIT_DIR/$BOOTSTRAP_REPO_NAME/com.local.KeyRemapping.plist" \
-    "$HOME/Library/LaunchAgents/com.local.KeyRemapping.plist"
-
-# launchd only scans LaunchAgents at login, so load it now to apply the
-# mapping without logging out. Unload first so re-runs pick up changes
-launchctl bootout "gui/$(id -u)/com.local.KeyRemapping" 2> /dev/null
-launchctl bootstrap "gui/$(id -u)" \
-    "$HOME/Library/LaunchAgents/com.local.KeyRemapping.plist"
 
 # Disable the Character Accent Menu and Enable Key Repeat
 defaults write -globalDomain ApplePressAndHoldEnabled -bool false

@@ -4,11 +4,11 @@
 # the repo into a proper location
 
 # Settings
-GITHUB_USERNAME="vanderoost"
+GITHUB_USERNAME="aqua256"
 BOOTSTRAP_REPO_NAME="bootstrap"
 
-GIT_NAME="Richard van der Oost"
-GIT_EMAIL="richard@vanderoost.com"
+GIT_NAME="aqua256"
+GIT_EMAIL="38586040+aqua256@users.noreply.github.com"
 
 USE_SSH=1
 SSH_DIR="$HOME/.ssh"
@@ -244,8 +244,6 @@ else
 fi
 
 green_echo "INSTALLING ALL HOMEBREW PACKAGES"
-brew trust --formula asmvik/formulae/skhd
-brew trust --formula stripe/stripe-cli/stripe
 
 # mas can no longer sign in by itself, the App Store app has to do it
 if brew bundle check --verbose --file "$BOOTSTRAP_DIR/Brewfile" 2> /dev/null \
@@ -254,19 +252,11 @@ if brew bundle check --verbose --file "$BOOTSTRAP_DIR/Brewfile" 2> /dev/null \
     read -r -p "Press enter once you've signed in to the App Store... " _ < /dev/tty
 fi
 
-WACOM_IS_NEW=""
-if ! brew list --cask wacom-tablet &> /dev/null; then
-    WACOM_IS_NEW="yes"
-fi
-
 BUNDLE_FAILED=""
 if ! brew bundle --no-upgrade --file "$BOOTSTRAP_DIR/Brewfile"; then
     BUNDLE_FAILED="yes"
 fi
 brew cleanup
-
-# Pin Neovim so it doesn't randomly break
-brew pin neovim
 
 green_echo "SETTING UP XCODE"
 XCODE_DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
@@ -299,46 +289,26 @@ green_echo "LINKING THE FIREFOX USERCHROME.CSS"
 green_echo "KEEPING FIGMAAGENT OUT OF THE LOGIN ITEMS"
 "$BOOTSTRAP_DIR/figma-setup.sh"
 
+green_echo "SETTING UP ORBSTACK"
+"$BOOTSTRAP_DIR/orbstack-setup.sh"
+
 green_echo "INSTALLING GITHUB REPOSITORIES"
+REPOS_FAILED=""
 while read -r repo; do
+    [ -z "$repo" ] || [[ "$repo" == \#* ]] && continue
     if [ -d "$GIT_DIR/$repo" ]
     then
         echo "Refreshing the $repo repository"
-        cd "$GIT_DIR/$repo"
-        git pull
-        cd "$HOME"
+        if ! git -C "$GIT_DIR/$repo" pull; then
+            REPOS_FAILED="yes"
+        fi
     else
         echo "Cloning the entire $repo repository"
-        cd "$GIT_DIR"
-        git clone "git@github.com:$GITHUB_USERNAME/$repo"
-        cd $HOME
+        if ! git -C "$GIT_DIR" clone "git@github.com:$GITHUB_USERNAME/$repo"; then
+            REPOS_FAILED="yes"
+        fi
     fi
 done < "$BOOTSTRAP_DIR/github-repos.txt"
-
-green_echo "INITIALIZING DROPBOX"
-DROPBOX_INFO="$HOME/.dropbox/info.json"
-
-# Signed in once Dropbox wrote its info file and the synced folders exist
-dropbox_ready() {
-    local path
-    [ -f "$DROPBOX_INFO" ] || return 1
-    while read -r path; do
-        [ -d "$path" ] || return 1
-    done < <(jq -r '.[].path' "$DROPBOX_INFO" 2> /dev/null)
-}
-
-if dropbox_ready; then
-    echo "All good"
-else
-    open -a Dropbox
-    echo "Waiting for the Dropbox sign-in (press enter to skip)"
-    until dropbox_ready; do
-        if read -r -t 5 _ < /dev/tty; then
-            echo "Skipping, Dropbox folders won't be linked"
-            break
-        fi
-    done
-fi
 
 green_echo "SETTING UP THE MAIL ACCOUNTS"
 MAIL_FAILED=""
@@ -346,45 +316,17 @@ if ! "$BOOTSTRAP_DIR/mail-setup.sh"; then
     MAIL_FAILED="yes"
 fi
 
-green_echo "DOWNLOADING AND INSTALLING DOTFILE CONFIGS"
-cd "$GIT_DIR/home"
-./install.sh
-cd "$HOME"
-
-green_echo "STARTING SKHD"
-SKHD_PLIST="$HOME/Library/LaunchAgents/com.koekeishiya.skhd.plist"
-
-# --restart-service only works on a loaded service, --start-service loads it
-skhd_start() {
-    if launchctl print "gui/$(id -u)/com.koekeishiya.skhd" &> /dev/null; then
-        skhd --restart-service
-    else
-        skhd --start-service
-    fi
-}
-
-[ -f "$SKHD_PLIST" ] || skhd --install-service
-skhd_start
-
-# skhd needs Accessibility access, which only the user can grant
-sleep 2
-if ! pgrep -x skhd &> /dev/null; then
-    echo "Allow skhd under Accessibility (use + and Cmd+Shift+G to add"
-    echo "$(readlink -f "$(command -v skhd)") if it's not listed)"
-    open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-    read -r -p "Press enter once skhd is allowed... " _ < /dev/tty
-    skhd_start
-fi
-
-# The Wacom driver needs permissions only the user can grant, so ask once
-if [ -n "$WACOM_IS_NEW" ] && brew list --cask wacom-tablet &> /dev/null; then
-    green_echo "ALLOWING THE WACOM DRIVER"
-    echo "Allow the Wacom entries under Accessibility"
-    open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-    read -r -p "Press enter once they're allowed... " _ < /dev/tty
-    echo "Allow the Wacom entries under Input Monitoring"
-    open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
-    read -r -p "Press enter once they're allowed... " _ < /dev/tty
+green_echo "INSTALLING DOTFILE CONFIGS"
+if [ -x "$GIT_DIR/dotfiles/install.sh" ]; then
+    cd "$GIT_DIR/dotfiles"
+    ./install.sh
+    cd "$HOME"
+elif [ -f "$GIT_DIR/dotfiles/install.sh" ]; then
+    cd "$GIT_DIR/dotfiles"
+    bash ./install.sh
+    cd "$HOME"
+else
+    echo "No dotfiles installer found at $GIT_DIR/dotfiles/install.sh, skipping"
 fi
 
 green_echo "ALL DONE"
@@ -392,10 +334,13 @@ if [ -n "$BUNDLE_FAILED" ]; then
     echo "WARNING: some Brewfile entries failed to install, see the output above," >&2
     echo "then run: brew bundle --file $BOOTSTRAP_DIR/Brewfile" >&2
 fi
+if [ -n "$REPOS_FAILED" ]; then
+    echo "WARNING: some GitHub repositories failed to clone or pull, see the output above" >&2
+fi
 if [ -n "$MAIL_FAILED" ]; then
     echo "WARNING: the Mail accounts weren't set up, see the output above," >&2
     echo "then run: $BOOTSTRAP_DIR/mail-setup.sh" >&2
 fi
 
 echo "Open a new terminal window to load the new PATH and dotfiles"
-echo "Restart the Mac to load the audio driver and the key remapping"
+echo "Restart the Mac to load the audio driver"
