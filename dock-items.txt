@@ -1,9 +1,9 @@
 /Applications/Ghostty.app
 /Applications/Firefox.app
+/Applications/Google Chrome.app
 /System/Applications/Messages.app
 /System/Applications/Mail.app
 /System/Applications/Calendar.app
 /System/Applications/Reminders.app
 /System/Applications/Notes.app
-/System/Applications/Podcasts.app
-/Applications/Blender.app
+/Applications/Notion.app
