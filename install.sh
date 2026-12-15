@@ -31,6 +31,31 @@ abort() {
   exit 1
 }
 
+sanitize_hostname() {
+    printf '%s\n' "$1" \
+        | sed -E -e "s/['’]s([^A-Za-z0-9]|$)/\1/g" -e 's/[^A-Za-z0-9-]+/-/g' -e 's/-+/-/g' -e 's/^-//' -e 's/-$//'
+}
+
+has_gh_key_scopes() {
+    local status
+    status="$(gh auth status --hostname github.com 2>&1 || true)"
+    printf '%s\n' "$status" | grep -q "'admin:public_key'" \
+        && printf '%s\n' "$status" | grep -q "'admin:ssh_signing_key'"
+}
+
+has_any_gh_key_scope() {
+    local status
+    status="$(gh auth status --hostname github.com 2>&1 || true)"
+    printf '%s\n' "$status" | grep -qE "'(admin:public_key|admin:ssh_signing_key)'"
+}
+
+has_github_signing_key() {
+    local pub_key
+    pub_key="$(awk '{print $1, $2}' "$SSH_KEY_FILE.pub")"
+    gh api --paginate "/users/$GITHUB_USERNAME/ssh_signing_keys" --jq '.[].key' 2> /dev/null \
+        | grep -Fxq "$pub_key"
+}
+
 add_github_key() {
     local key_type="$1" output
     if output=$(gh ssh-key add "$SSH_KEY_FILE.pub" --title "$HOSTNAME" \
@@ -53,8 +78,11 @@ green_echo "STARTING MAC BOOTSTRAP SCRIPT"
 echo "This script will set up command line tools, ssh, git, install all Homebrew"
 echo "packages from the Brewfile, set up the Mac preferences and App preferences."
 
-CURRENT_HOSTNAME="$(scutil --get ComputerName 2> /dev/null || hostname -s)"
+RAW_HOSTNAME="$(scutil --get ComputerName 2> /dev/null || hostname -s)"
+CURRENT_HOSTNAME="$(sanitize_hostname "$RAW_HOSTNAME")"
+CURRENT_HOSTNAME="${CURRENT_HOSTNAME:-mac}"
 read -r -p "Enter this Mac's hostname [$CURRENT_HOSTNAME]: " HOSTNAME < /dev/tty
+HOSTNAME="$(sanitize_hostname "${HOSTNAME:-$CURRENT_HOSTNAME}")"
 HOSTNAME="${HOSTNAME:-$CURRENT_HOSTNAME}"
 
 # Ask for the password upfront
@@ -126,8 +154,7 @@ sudo softwareupdate -ia --verbose
 
 sudo scutil --set ComputerName "$HOSTNAME"
 sudo scutil --set HostName "$HOSTNAME"
-sudo scutil --set LocalHostName "$(echo "$HOSTNAME" \
-    | sed -e 's/[^A-Za-z0-9-]/-/g' -e 's/--*/-/g' -e 's/^-//' -e 's/-$//')"
+sudo scutil --set LocalHostName "$HOSTNAME"
 
 if [ "$USE_SSH" = "1" ]; then
     sudo launchctl enable system/com.openssh.sshd
@@ -189,27 +216,29 @@ fi
 
 green_echo "CHECKING GITHUB SSH ACCESS"
 if ssh -o BatchMode=yes -o IdentitiesOnly=yes -i "$SSH_KEY_FILE" \
-    -T git@github.com 2>&1 | grep -q 'success'; then
+    -T git@github.com 2>&1 | grep -q 'success' \
+    && has_github_signing_key; then
     echo "All good"
 else
     echo "Registering this machine's public key with GitHub"
 
-    # Only needed when we were already logged in with the default scopes
-    if ! gh auth status --hostname github.com 2>&1 | grep -q "'admin:public_key'"
-    then
+    # Only needed when we were already logged in without both key scopes
+    if ! has_gh_key_scopes; then
         gh auth refresh --hostname github.com --scopes "$GH_KEY_SCOPES"
     fi
 
     add_github_key authentication
     add_github_key signing
 
-    # Key management is a privilege escalation, keep it off the daily token
-    echo "Dropping the key-management scopes again"
-    gh auth refresh --hostname github.com --remove-scopes "$GH_KEY_SCOPES"
-
     ssh -o BatchMode=yes -o IdentitiesOnly=yes -i "$SSH_KEY_FILE" \
         -T git@github.com 2>&1 | grep -q 'success' \
         || abort "SSH access to github.com is still not working."
+fi
+
+# Key management is a privilege escalation, keep it off the daily token
+if has_any_gh_key_scope; then
+    echo "Dropping the key-management scopes again"
+    gh auth refresh --hostname github.com --remove-scopes "$GH_KEY_SCOPES"
 fi
 
 green_echo "CONFIGURING GIT SIGNING"
@@ -217,12 +246,13 @@ if ! git config --global --get user.email > /dev/null; then
     git config --global user.name "$GIT_NAME"
     git config --global user.email "$GIT_EMAIL"
 fi
+ACTIVE_GIT_EMAIL="$(git config --global --get user.email)"
 git config --global gpg.format ssh
 git config --global user.signingkey "$SSH_KEY_FILE.pub"
 git config --global commit.gpgsign true
 git config --global gpg.ssh.allowedSignersFile "$ALLOWED_SIGNERS_FILE"
 
-SIGNER_LINE="$GIT_EMAIL namespaces=\"git\" $(cat "$SSH_KEY_FILE.pub")"
+SIGNER_LINE="$ACTIVE_GIT_EMAIL namespaces=\"git\" $(cat "$SSH_KEY_FILE.pub")"
 if ! grep -qxF "$SIGNER_LINE" "$ALLOWED_SIGNERS_FILE" 2> /dev/null; then
     echo "$SIGNER_LINE" >> "$ALLOWED_SIGNERS_FILE"
 fi
@@ -246,7 +276,7 @@ fi
 green_echo "INSTALLING ALL HOMEBREW PACKAGES"
 
 # mas can no longer sign in by itself, the App Store app has to do it
-if brew bundle check --verbose --file "$BOOTSTRAP_DIR/Brewfile" 2> /dev/null \
+if brew bundle check --no-upgrade --verbose --file "$BOOTSTRAP_DIR/Brewfile" 2> /dev/null \
     | grep -q '→ App '; then
     open -a "App Store"
     read -r -p "Press enter once you've signed in to the App Store... " _ < /dev/tty
@@ -261,13 +291,13 @@ brew cleanup
 green_echo "SETTING UP XCODE"
 XCODE_DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 
-# A failed Brewfile entry shouldn't stop the rest of the bootstrap
+# Xcode is installed manually from the App Store (mas auth prompts can loop)
 if [ -d "$XCODE_DEVELOPER_DIR" ]; then
     sudo xcode-select --switch "$XCODE_DEVELOPER_DIR"
     sudo xcodebuild -license accept
     sudo xcodebuild -runFirstLaunch
 else
-    echo "Xcode is not installed, skipping"
+    echo "Xcode is not installed, skipping (install from the App Store if needed, then re-run)"
 fi
 
 green_echo "SET PREFERENCES"
@@ -332,7 +362,7 @@ fi
 green_echo "ALL DONE"
 if [ -n "$BUNDLE_FAILED" ]; then
     echo "WARNING: some Brewfile entries failed to install, see the output above," >&2
-    echo "then run: brew bundle --file $BOOTSTRAP_DIR/Brewfile" >&2
+    echo "then run: brew bundle --no-upgrade --file $BOOTSTRAP_DIR/Brewfile" >&2
 fi
 if [ -n "$REPOS_FAILED" ]; then
     echo "WARNING: some GitHub repositories failed to clone or pull, see the output above" >&2

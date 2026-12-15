@@ -35,13 +35,10 @@ cask "loop"
 cask "notion"
 cask "orbstack"
 cask "qlmarkdown"
-cask "rectangle"
 cask "skim"
 cask "slack"
+cask "telegram"
 cask "tldraw"
 cask "transmission"
 cask "whatsapp"
 cask "zed"
-
-mas "Telegram", id: 747648890
-mas "Xcode", id: 497799835
