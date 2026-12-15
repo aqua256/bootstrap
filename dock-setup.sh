@@ -30,7 +30,8 @@ defaults delete com.apple.dock "recent-apps"
 # Display translucent Dock icons for hidden apps
 defaults write com.apple.dock "showhidden" -bool "true"
 
-# Lock the Dock size
+# Set Dock icon size and lock it
+defaults write com.apple.dock "tilesize" -int 36
 defaults write com.apple.dock "size-immutable" -bool "true"
 
 # Automatically hide/show the Dock
