@@ -3,6 +3,8 @@
 # Assign apps to Desktops from 'spaces-items.txt' (Desktop number, bundle ID)
 # The Desktops themselves have to be created by hand in Mission Control
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SPACES_ITEMS_FILE="$SCRIPT_DIR/spaces-items.txt"
 SPACES="SpacesDisplayConfiguration.Management Data.Monitors.0.Spaces"
 
 # Read the UUIDs of all Desktops in order, skipping full screen apps (type 4)
@@ -18,7 +20,7 @@ load_desktops() {
     done
 }
 
-needed="$(cut -d ' ' -f 1 spaces-items.txt | sort -n | tail -1)"
+needed="$(awk '!/^[[:space:]]*(#|$)/ {print $1}' "$SPACES_ITEMS_FILE" | sort -n | tail -1)"
 load_desktops
 while [ "${#desktops[@]}" -lt "$needed" ]; do
     echo "Found ${#desktops[@]} Desktops, but $needed are needed"
@@ -29,8 +31,9 @@ done
 # The Dock stores bundle IDs in lowercase, the first Desktop has an empty UUID
 bindings=()
 while read -r desktop bundle_id; do
+    [ -z "$desktop" ] || [[ "$desktop" == \#* ]] && continue
     bindings+=("$(echo "$bundle_id" | tr '[:upper:]' '[:lower:]')" "${desktops[$((desktop - 1))]}")
-done < spaces-items.txt
+done < "$SPACES_ITEMS_FILE"
 defaults write com.apple.spaces "app-bindings" -dict "${bindings[@]}"
 
 killall Dock

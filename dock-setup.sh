@@ -2,6 +2,9 @@
 
 # Set up the Dock with apps from 'dock-items.txt'
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOCK_ITEMS_FILE="$SCRIPT_DIR/dock-items.txt"
+
 # Full reset to default
 defaults delete com.apple.dock
 killall Dock
@@ -16,8 +19,9 @@ echo
 # One array element per tile, so app names with spaces stay in one piece
 tiles=()
 while read -r dock_item; do
+    [ -z "$dock_item" ] || [[ "$dock_item" == \#* ]] && continue
     tiles+=("<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>$dock_item</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>")
-done < dock-items.txt
+done < "$DOCK_ITEMS_FILE"
 defaults write com.apple.dock "persistent-apps" -array "${tiles[@]}"
 
 # Reset recent apps
