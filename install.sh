@@ -246,7 +246,7 @@ fi
 green_echo "INSTALLING ALL HOMEBREW PACKAGES"
 
 # mas can no longer sign in by itself, the App Store app has to do it
-if brew bundle check --verbose --file "$BOOTSTRAP_DIR/Brewfile" 2> /dev/null \
+if brew bundle check --no-upgrade --verbose --file "$BOOTSTRAP_DIR/Brewfile" 2> /dev/null \
     | grep -q '→ App '; then
     open -a "App Store"
     read -r -p "Press enter once you've signed in to the App Store... " _ < /dev/tty
@@ -261,13 +261,13 @@ brew cleanup
 green_echo "SETTING UP XCODE"
 XCODE_DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 
-# A failed Brewfile entry shouldn't stop the rest of the bootstrap
+# Xcode is installed manually from the App Store (mas auth prompts can loop)
 if [ -d "$XCODE_DEVELOPER_DIR" ]; then
     sudo xcode-select --switch "$XCODE_DEVELOPER_DIR"
     sudo xcodebuild -license accept
     sudo xcodebuild -runFirstLaunch
 else
-    echo "Xcode is not installed, skipping"
+    echo "Xcode is not installed, skipping (install from the App Store if needed, then re-run)"
 fi
 
 green_echo "SET PREFERENCES"
@@ -332,7 +332,7 @@ fi
 green_echo "ALL DONE"
 if [ -n "$BUNDLE_FAILED" ]; then
     echo "WARNING: some Brewfile entries failed to install, see the output above," >&2
-    echo "then run: brew bundle --file $BOOTSTRAP_DIR/Brewfile" >&2
+    echo "then run: brew bundle --no-upgrade --file $BOOTSTRAP_DIR/Brewfile" >&2
 fi
 if [ -n "$REPOS_FAILED" ]; then
     echo "WARNING: some GitHub repositories failed to clone or pull, see the output above" >&2
