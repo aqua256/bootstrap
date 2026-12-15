@@ -5,13 +5,13 @@
 
 set -eu
 
-# Disable built-in generative AI features
+# Disable built-in generative AI features and local model downloads
 defaults write com.google.Chrome GenAiDefaultSettings -int 2
 defaults write com.google.Chrome AIModeSettings -int 1
 defaults write com.google.Chrome GeminiSettings -int 1
+defaults write com.google.Chrome GenAILocalFoundationalModelSettings -int 1
 
-# Hide the bookmarks bar and toolbar Home button
-defaults write com.google.Chrome BookmarkBarEnabled -bool false
+# Hide the toolbar Home button
 defaults write com.google.Chrome ShowHomeButton -bool false
 
 # Set Google Chrome as the default browser (macOS may show a confirmation dialog)
