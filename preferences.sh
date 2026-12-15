@@ -19,9 +19,9 @@ defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
 # Show all file extensions
 defaults write NSGlobalDomain AppleShowAllExtensions -bool true
 
-# Set a blazingly fast keyboard repeat rate
-defaults write NSGlobalDomain InitialKeyRepeat -int 10
-defaults write NSGlobalDomain KeyRepeat -int 1
+# Set a fast keyboard repeat rate (matches the fastest System Settings slider)
+defaults write NSGlobalDomain InitialKeyRepeat -int 15
+defaults write NSGlobalDomain KeyRepeat -int 2
 
 # Full Keyboard Access
 # In windows and dialogs, press Tab to move keyboard focus between:
