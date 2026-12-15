@@ -1,5 +1,4 @@
 /Applications/Ghostty.app
-/Applications/Firefox.app
 /Applications/Google Chrome.app
 /System/Applications/Messages.app
 /System/Applications/Mail.app
